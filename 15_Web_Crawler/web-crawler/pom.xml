@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.codivora.education.06.15_web_crawler</groupId>
+    <artifactId>hldp-web-crawler-examples</artifactId>
+    <version>1.0.0</version>
+  </parent>
+  <artifactId>web-crawler</artifactId>
+</project>
