@@ -24,7 +24,7 @@ final class UrlStore {
     if (record.isExpired(now)) {
       return new ExpandResult.Gone(code);
     }
-    return new ExpandResult.Found(record.longUrl());
+    return new ExpandResult.Found(code, record.longUrl());
   }
 
   int size() {

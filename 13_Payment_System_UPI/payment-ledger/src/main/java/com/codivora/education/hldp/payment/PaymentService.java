@@ -1,10 +1,12 @@
 package com.codivora.education.hldp.payment;
 
 import java.math.BigDecimal;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 
 final class PaymentService {
   private static final String FUNDING = "external:funding";
@@ -15,11 +17,31 @@ final class PaymentService {
   private final BeneficiaryBank bank;
   private final Map<String, Payment> payments = new ConcurrentHashMap<>();
   private final AtomicLong txnCounter = new AtomicLong(1);
+  private final Map<CreditAck, Function<Payment, PaymentResult>> creditOutcomes =
+      new EnumMap<>(CreditAck.class);
 
   PaymentService(Ledger ledger, IdempotencyStore idempotency, BeneficiaryBank bank) {
     this.ledger = ledger;
     this.idempotency = idempotency;
     this.bank = bank;
+    creditOutcomes.put(
+        CreditAck.SUCCESS,
+        payment -> {
+          completeCredit(payment);
+          return result(payment, "debit then credit both committed");
+        });
+    creditOutcomes.put(
+        CreditAck.FAILED,
+        payment -> {
+          reverseDebit(payment, "reversal (credit failed)");
+          return result(payment, "credit failed -> compensating reversal");
+        });
+    creditOutcomes.put(
+        CreditAck.TIMEOUT,
+        payment ->
+            result(
+                payment,
+                "credit TIMED OUT -> pending; verify before reversing (never blind-reverse)"));
   }
 
   void seedAccount(String account, BigDecimal amount) {
@@ -79,20 +101,7 @@ final class PaymentService {
     payment.rememberDebitEntry(debitSeq);
     payment.transitionTo(PaymentState.CAPTURED);
 
-    return switch (bank.credit(txnId, payee, amount)) {
-      case SUCCESS -> {
-        completeCredit(payment);
-        yield result(payment, "debit then credit both committed");
-      }
-      case FAILED -> {
-        reverseDebit(payment, "reversal (credit failed)");
-        yield result(payment, "credit failed -> compensating reversal");
-      }
-      case TIMEOUT ->
-          result(
-              payment,
-              "credit TIMED OUT -> pending; verify before reversing (never blind-reverse)");
-    };
+    return creditOutcomes.get(bank.credit(txnId, payee, amount)).apply(payment);
   }
 
   private void completeCredit(Payment payment) {

@@ -1,17 +1,52 @@
 package com.codivora.education.hldp.urlshortener;
 
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.function.Function;
+
 sealed interface ExpandResult {
-  record Found(String longUrl) implements ExpandResult {}
+  enum Kind {
+    FOUND,
+    NOT_FOUND,
+    GONE
+  }
 
-  record NotFound(String code) implements ExpandResult {}
+  Map<Kind, Function<ExpandResult, String>> HTTP_LINES = httpLines();
 
-  record Gone(String code) implements ExpandResult {}
+  Kind kind();
+
+  String code();
+
+  record Found(String code, String longUrl) implements ExpandResult {
+    @Override
+    public Kind kind() {
+      return Kind.FOUND;
+    }
+  }
+
+  record NotFound(String code) implements ExpandResult {
+    @Override
+    public Kind kind() {
+      return Kind.NOT_FOUND;
+    }
+  }
+
+  record Gone(String code) implements ExpandResult {
+    @Override
+    public Kind kind() {
+      return Kind.GONE;
+    }
+  }
 
   default String httpLine() {
-    return switch (this) {
-      case Found found -> "302 Found -> Location: " + found.longUrl();
-      case NotFound notFound -> "404 Not Found (code '" + notFound.code() + "' never existed)";
-      case Gone gone -> "410 Gone (code '" + gone.code() + "' expired)";
-    };
+    return HTTP_LINES.get(kind()).apply(this);
+  }
+
+  private static Map<Kind, Function<ExpandResult, String>> httpLines() {
+    Map<Kind, Function<ExpandResult, String>> lines = new EnumMap<>(Kind.class);
+    lines.put(Kind.FOUND, r -> "302 Found -> Location: " + ((Found) r).longUrl());
+    lines.put(Kind.NOT_FOUND, r -> "404 Not Found (code '" + r.code() + "' never existed)");
+    lines.put(Kind.GONE, r -> "410 Gone (code '" + r.code() + "' expired)");
+    return lines;
   }
 }
